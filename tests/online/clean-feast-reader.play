@@ -1,0 +1,8 @@
+# viewport 390x844@1
+until 400 =Clean feasts
+touch =Clean feasts
+until 240 Refusals 0 · Score 450
+expect Refusals 0 · Score 325
+expect Refusals 1 · Score 450
+save public-feast-board
+touch =Close

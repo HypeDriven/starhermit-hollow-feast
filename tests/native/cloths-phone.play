@@ -1,0 +1,93 @@
+# Tap controls only. Cloth 2 rejects edge, dish, wrong course and trail steps,
+# then completes with their categorized totals. Cloth 3 uses a separate best.
+# viewport 390x844@3
+until 300 Hollow Feast
+frames 20
+touch =Next cloth
+until 60 Cloth 2/4
+frames 10
+save fixed-dishes
+touch =Move up
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+until 60 1 / 12
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+until 60 2 / 12
+frames 6
+touch =Move left
+expect 2 / 12
+expect Refusals
+save visible-trail
+frames 6
+touch =Move down
+frames 6
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+frames 6
+touch =Move down
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move up
+frames 6
+touch =Move right
+until 60 Feast complete!
+expect 450 · 4R · 17T
+expect Off the cloth: 1
+expect Out of order: 1
+expect Own trail: 1
+expect Blocked dish: 1
+save refusal-card
+frames 8
+touch =Next cloth
+until 60 Cloth 3/4
+expect 0 / 12
+frames 6
+touch =Move left
+frames 6
+touch =Move up
+frames 6
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move left
+frames 6
+touch =Move up
+frames 6
+touch =Move up
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+frames 6
+touch =Move up
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+until 60 Feast complete!
+expect 450 · 0R · 12T
+save third-cloth-clear
+frames 8
+touch =Next cloth
+until 60 Cloth 4/4
+expect 0 / 10
+touch =Next cloth
+until 60 Cloth 1/4
+expect 0 / 12
+expect —

@@ -2,7 +2,7 @@
 
 A hungry pale void hovers over a slate banquet table and must swallow twelve glowing morsels
 **in numbered order**. This document describes the game as it ships today: a StarHermit engine script
-game (engine 1.55.0, host API 1.55), played natively by the StarHermit client and in browsers by the
+game (engine 1.62.0, host API 1.62), played natively by the StarHermit client and in browsers by the
 engine's web runtime.
 
 ---
@@ -23,7 +23,7 @@ engine's web runtime.
 
 | Path | Responsibility |
 |---|---|
-| `starhermit.txt` | Manifest: name, owner, `server=score-script.js`, cover, `launch=index.html`, `engine.api=1`, `engine.entry=native/main.ts`, `engine.version=1.55.0`, `engine.minor=55`, capabilities `platform,storage,clipboard`, the five actions with keys and pad defaults. |
+| `starhermit.txt` | Manifest: name, owner, `server=score-script.js`, cover, `launch=index.html`, `engine.api=1`, `engine.entry=native/main.ts`, `engine.version=1.62.0`, `engine.minor=62`, `engine.textures.fit=true`, capabilities `platform,storage,clipboard`, the five actions with keys and pad defaults. Memory limits are unset. |
 | `native/main.ts` | Entry module: board state, moves and restarts (keys, pads, buttons), sounds per outcome, records, the solve timer and leaderboard posting, and the page as `starhermit:ui` (header, playfield rectangle, HUD, control bar, win banner, Settings dialog, toast). |
 | `native/render.ts` | The table on `starhermit:scene`: meshes, lights, materials per budget, textures, motes, the post effects, the camera fit and view offset into the playfield, ambient motion. |
 | `native/quality.ts` | The browser build's four presets and budgets keyed by the runtime's quality tier and level. |
@@ -50,11 +50,11 @@ engine's web runtime.
 ## 2. Design pillars
 
 1. **The order is the puzzle, not the dexterity.** There is no timer, no failure state and no enemy;
-   the only pressure is *which morsel is next*. This rules in a fixed, legible eat order and a visible
-   "next" marker; it rules out reflex windows, moving hazards and score decay over time.
+   the player considers which morsel is next and how to reach it around the trail and dishes. The
+   "next" marker stays visible without reflex windows or score decay over time.
 2. **A refusal is information, not punishment.** An illegal move costs nothing but a tick and a counter.
-   The board never resets on a mistake, and the two refusal kinds — off the edge, and out of order — sound
-   different so the player learns the rule by ear. This rules out life counters and instant-loss states.
+   The board stays in place after a refusal. Out-of-order morsels have their own audio cue, the HUD
+   counts all refusals, and the result card identifies each kind.
 3. **The board is the hero.** The camera solves its own distance and target every time the layout changes
    so the whole slab and every cell the void can occupy stay inside the playfield at any aspect ratio.
    This rules in a fixed diorama camera; it rules out player-controlled orbit, zoom and any framing where
@@ -96,8 +96,8 @@ All rules live in `rules.js`; the client (`native/main.ts`) never decides legali
 
 - A 4×4 grid, indexed `cells[y * 4 + x]`, `x` and `y` in `0..3`.
 - Each cell is `{ kind, order }`. `kind: 'item'` is an uneaten morsel; `kind: null` with a non-null `order`
-  is a cell whose morsel has been eaten; `kind: null, order: null` is a cell that never held one.
-- Twelve morsels occupy columns `x = 0..2` in a snake, laid out by `ORDER` in `js/progress.js` (`freshState`):
+  is an impassable trail tile. `kind: 'dish'` is a fixed obstacle, and `kind: null, order: null` is open cloth.
+- On the original cloth, twelve morsels occupy columns `x = 0..2` in a snake. All three layouts live in `CLOTHS` in `js/progress.js`:
 
   | | x=0 | x=1 | x=2 | x=3 |
   |---|---|---|---|---|
@@ -107,23 +107,24 @@ All rules live in `rules.js`; the client (`native/main.ts`) never decides legali
   | **y=3** | 10 | 11 | 12 | · |
 
 - The void starts at `(3, 0)`: on the empty corridor column, adjacent to morsel 1.
-- State: `{ cells, voidPos, score, invalidActions, tick, won }` (`rules.js::initialState`). Score, tick and
-  counters are integers; formatting happens only in the HUD (`native/main.ts`).
+- State: `{ cells, voidPos, cloth, score, invalidActions, refusals, tick, won, visited }` (`rules.js::initialState`).
+  `visited` records the starting square and each square entered. Score, tick and counters are integers;
+  formatting happens only in the HUD (`native/main.ts`).
 
 ### Legal actions
 
 One action exists: step the void one cell in `left | right | up | down` (`rules.js::isLegal`).
-A step is legal when the target cell is on the board **and** either holds no morsel, or holds the morsel
-whose `order` equals `eatenCount(state) + 1`.
+A step is legal when it enters open cloth or reaches the next numbered morsel. The edge, previously swallowed
+squares, fixed dishes, and out-of-order morsels refuse the step.
 
 ### Resolution order (`rules.js::applyAction`)
 
 1. If the state is terminal (`won`) or the step is illegal → return a copy with `invalidActions + 1`,
-   `tick + 1`, unchanged `voidPos`, `score` and `cells`. The input state is never mutated.
+   `tick + 1`, and an increment in the corresponding refusal category. The input state, position and score stay unchanged.
 2. Otherwise move the void to the target cell.
 3. If the target held a morsel, clear its `kind` (keeping `order` as the eaten record) and add
    `10 + (consumed − 1) × 5`, where `consumed` counts the cells eaten *including* this one.
-4. Increment `tick`. If no cell still has `kind`, set `won = true`.
+4. Increment `tick`. If no uneaten morsel remains, set `won = true`, even when the cloth still holds fixed dishes.
 
 ### Scoring, worked
 
@@ -133,11 +134,12 @@ actions are counted separately as the cleanliness metric of a run.
 
 ### Terminal state and tie-breaks
 
-`won` is sticky: after the twelfth morsel every further input is refused and only increments `tick` and
-`invalidActions` (asserted by `tests/rules.test.mjs`).
+`won` is sticky. The twelfth morsel records the feast and opens the result. Explore cloth lets the void
+cross its own trail while fixed dishes still block it. Coverage counts distinct walkable squares.
+Exploration preserves the score, refusals and ticks of the recorded feast.
 Two runs are compared by, in order: completion (`won`), then fewer `invalidActions`, then lower `tick`.
-Since every board is the same board, that ordering is fully determined by the input log. `js/progress.js::recordWin`
-applies exactly this ordering when replacing the persisted best line (score, then refusals, then ticks).
+For each cloth, `js/progress.js::recordWin` keeps a personal best by score, then refusals, then ticks. The
+original cloth remains the course that posts a fastest clear.
 
 ### RNG, undo, hints
 
@@ -149,12 +151,9 @@ There is no undo and no hint button — the "next" glow *is* the hint, always on
 
 ## 5. Modes and progression
 
-The game ships **one mode**: a single fixed board, played immediately, restartable. There is no mode select,
-no difficulty setting, no daily seed and no unlock track. Mid-round progress and personal records do persist
-between loads via the game's save (§12), but the mode question is deliberate at the current scope:
-the board is a twelve-move exercise whose whole content is its order, and a mode picker would cost more of
-the player's first ten seconds than it returns. See "Design intent not yet implemented" for the
-seeded-layout hook that already exists in the rules.
+The original board starts immediately. The cloth control cycles through three authored layouts. The two
+alternate cloths have different starts and fixed dishes in different squares. Restart resets the current
+cloth. Mid-round progress and a personal best per cloth persist between loads via the game's save (§12).
 
 ---
 
@@ -167,6 +166,9 @@ seeded-layout hook that already exists in the rules.
 | Gamepad D-pad or left stick | Step the void | As the keys |
 | Gamepad North (Y) | Restart | As `R` |
 | Control bar `←` `↑` `↓` `→` (click, tap, Tab + Enter, pad South) | Step the void | UI tap layered under the move/refusal cue |
+| Swipe on the board (24 px or more) | Step the void one square toward the swipe's dominant axis | As the keys |
+| Tap on the board | Step toward the tapped spot, measured from the void's screen position | As the keys |
+| Win card `Next cloth` | Start the next cloth | As the header's cloth button |
 | Control bar `↻` | Restart | Restart sweep |
 | Control bar `⚙` | Open Settings | UI tap; focus moves into the dialog |
 | `Esc` / Back / `✕` (Settings open) | Close Settings | Focus returns to `⚙` |
@@ -184,14 +186,16 @@ seeded-layout hook that already exists in the rules.
 
 ## 7. Screens and UI flow
 
-One screen plus a Settings dialog. The state machine is `playing ⇄ won`, with `won → playing` on restart;
-Settings opens over either state and pauses nothing (there is no clock on screen).
+One screen plus a Settings dialog. Finishing the feast opens the result, and restarting opens a fresh board.
+Settings opens over any state and pauses nothing because there is no clock on screen.
 
 - **playing** — the page: header (title "Hollow Feast", subtitle, how-to line), the playfield (the 3D
-  table), the HUD row (Score, Eaten `n / 12`, Player, Best `score · refusals R · ticks T`, Sync) and the
+  table), the HUD row (Score, Eaten `n / 12`, Refusals, Player, Best `score · refusals R · ticks T`, Sync) and the
   control bar (← ↑ ↓ → ↻ ⚙). An unfinished board from the save resumes at start.
-- **won** — "Feast complete!" on a gold-edged plate over the playfield's centre (announced assertively);
-  signed in, a line under it shows the solve time and the leaderboard status. Further steps are refused.
+- **won** — "Feast complete!", coverage and a refusal breakdown on the result card. Signed in, a line
+  under it shows the solve time and the leaderboard status. Explore cloth is available while squares remain.
+- **exploring** — the table stays in view with the coverage count and Finish exploring. Stopping or crossing
+  every walkable square returns to the same completed feast with the updated coverage.
 - **Settings** — a modal dialog: the title and ✕; **Account** (signed out: *Sign in with StarHermit*;
   signed in: *Invite a friend*, copying the invite link with a toast); **More options** with a note that
   sound, graphics, language and key bindings are in the StarHermit options, and a button opening the
@@ -231,6 +235,8 @@ the camera's view offset places that picture in the playfield rectangle of the w
 **Lighting.** ACES filmic tone mapping at exposure 0.95. A cool-sky / warm-table hemisphere fill, a low
 flat ambient and one warm directional key from `(-4, 10, 8)`, at the browser build's three.js intensities
 (three.js r178, minor 23+). The key's orthographic shadow box is fitted to the playfield in light space (normalBias 0.03).
+When the level draws shadows, the key uses contact-hardening penumbra (an 8° disc, search radius 2):
+casters on the cloth stay near the 3-texel floor, and the void floating about 1.6 above the cloth softens.
 
 **Graphics levels.** The runtime's Options choose the graphics level (Auto by default); the game maps the
 level's quality tier to the browser build's presets, each tuned to hold 60 FPS on the weakest GPU its Auto
@@ -243,7 +249,7 @@ full-resolution AO 16):
 | | Low | Balanced | High | Ultra |
 |---|---|---|---|---|
 | Shading | Lambert | Standard | Physical (clear-coated plates, morsels, void) | Physical |
-| Shadows (the level's map; bias −0.0004, normalBias 0.03, radius 3) | off | 1024 | 2048 | 4096 |
+| Shadows (the level's map; bias −0.0004, normalBias 0.03, radius 3; penumbra 8° / max radius 2 when on) | off | 1024 | 2048 | 4096 |
 | Ambient occlusion | off | off | on (8 samples) | high (16) |
 | Bloom (strength 0.42, radius 0.45, threshold 0.9) | off | on | on | on |
 | Colour grade + vignette | off | on | on | on |
@@ -284,7 +290,7 @@ procedural fallback voices are not ported).
 
 | Event id | Files | Sound | Fires when |
 |---|---|---|---|
-| `void-move` | `void-slide-a..d.opus` | Soft one-tile slide | The void steps onto an empty or already-eaten cell |
+| `void-move` | `void-slide-a..d.opus` | Soft one-tile slide | The void steps onto open cloth |
 | `eat` | `gobble-a..d.opus` | Wet hollow gulp, munch, chomp, plop | The next morsel is consumed |
 | `invalid` | `thud-denied-a..b.opus` | Dull wooden thud; soft bonk | A step would leave the board |
 | `wrong-order` | `wrong-order-a..b.opus` | Two muted wood clicks; muffled bell tap | The target holds a morsel that is not next |
@@ -394,12 +400,9 @@ The walnut grain, the mote sprite and the plate profile are generated in code.
 
 ## 16. Known limitations
 
-- **One board, forever.** The layout is a constant.
-- **The current run's refusals are not shown** (only the best line's).
-- **The board is not clickable**; input goes through keys, pads and the control bar.
+- **Board taps and swipes** (engine gestures) step the void; a tap near the void (under 12 px) does nothing. Each morsel carries a floating numbered badge (1–12), larger on the far rows, so the order is readable at a glance.
 - **`seed` is stored but unused.**
-- **Port differences.** The old Graphics panel's per-effect overrides are gone (the runtime's Options
-  choose a level); the slate texture is not downscaled per preset; the playfield's corners are square (the
+- **Port differences.** The runtime owns the Graphics panel's Auto and Custom modes; the slate file is fitted to the device's upload cap rather than resampled to the art budget's 128–1024 px (the walnut canvas still is, and neither canvas nor file exceeds `renderer.capabilities.maxTextureSize`); the playfield's corners are square (the
   browser build rounded them 8 px); sounds are silent until their clips load (no synthesized fallback);
   guests' browser-only progress does not carry over; signed-in paths (cloud save migration, posting) are
   covered by unit tests, not live-tested.
@@ -407,7 +410,6 @@ The walnut grain, the mote sprite and the plate profile are generated in code.
 ## Design intent not yet implemented
 
 - Seeded, generated layouts (`initialState` already stores a `seed`).
-- An in-play refusal counter and an end-of-round breakdown.
 - Server-validated solve times from the deterministic input log; a separate board for clean solves.
 
 <!-- regional-localization:start -->
@@ -418,9 +420,9 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 <!-- regional-localization:end -->
 
-## Engine 1.55.0
+## Engine 1.62.0
 
-Browser play uses the WebGPU-only StarHermit 1.55.0 web runtime. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the StarHermit 1.62.0 web runtime with WebGPU and WebGL 2 fallback. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 Browser rendering uses the engine's asynchronous pipeline creation so newly encountered materials do not stall the page. Native play retains the engine's synchronous pipeline behavior.
 
@@ -428,4 +430,6 @@ Higher graphics tiers use native per-object motion blur for moving pieces and ef
 
 On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software.
 
-On engine 1.55.0 (host API minor 55), slow devices get the engine's resolution and quality budget at the lowest graphics levels.
+Host API minor 56 enables Auto and Custom Graphics. Hollow Feast takes its effect and art budgets from the engine's levels and uses the runtime's updated resolution and frame pacing. The level and those budgets are settled before the module runs.
+
+Host API minor 62 leaves memory limits unset, so gpu, mesh, image, heap and instance budgets follow the device and stay at the level detection recommends when the player picks a higher graphics level. `engine.textures.fit` holds file images (the slate) to that level's upload cap. The walnut grain and the mote sprite are canvases, so fitting does not touch them; the grain is drawn at the art budget and held to `renderer.capabilities.maxTextureSize`. The scene does not raise `engine.limits.instances`. There is no rain, sky, run mesh, room grid, search list or device-orientation control. The key light's contact-hardening penumbra is the shadow change from 1.58.

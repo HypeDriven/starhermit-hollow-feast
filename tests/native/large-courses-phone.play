@@ -1,0 +1,54 @@
+# viewport 390x844@1
+until 320 =Next cloth
+touch =Next cloth
+until 80 Cloth 2/4
+touch =Next cloth
+until 80 Cloth 3/4
+touch =Next cloth
+until 80 Cloth 4/4
+expect 0 / 10
+touch =Move right
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+frames 6
+touch =Move down
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+frames 6
+expect 7 / 10
+expect Trail 10/11
+touch =Move right
+until 60 Trail too short
+expect 7 / 10
+save blocked-large-course
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move up
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+frames 6
+until 70 8 / 10
+expect Large course 10
+save first-large-course
+touch =Move down
+frames 6
+touch =Move left
+until 90 =Feast complete!
+expect 10 / 10
+expect 325
+expect Trail too short: 1
+save large-course-feast

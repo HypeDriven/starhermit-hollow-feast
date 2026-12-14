@@ -13,7 +13,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const S = { STRINGS: JSON.parse(readFileSync(join(root, 'assets/strings.json'), 'utf8')) };
 const LOCALES = ['en-US', 'en-GB', 'es-419', 'es-ES', 'de-DE', 'fr-FR', 'fr-CA', 'pt-BR', 'it-IT', 'fr-BE', 'de-BE', 'en-SG', 'en-HK', 'en-BQ', 'es-CO', 'de-IT', 'fr-IT', 'es-CL', 'es-AR', 'es-EC', 'ja-JP', 'nl-BE', 'zh-SG', 'ms-SG', 'ta-SG', 'zh-HK', 'yue-HK', 'nl-NL', 'fi-FI', 'sv-FI', 'et-EE', 'id-ID', 'vi-VN', 'de-BR', 'da-DE', 'lb-BE', 'co-FR', 'eu-FR', 'ca-FR', 'oc-FR', 'sl-IT', 'fur-IT', 'ca-IT', 'oc-IT', 'ca-ES', 'eu-ES', 'gl-ES', 'su-ID', 'bew-ID', 'km-VN', 'ru-FI', 'ru-EE'];
 
-test('nine locales with the same keys, none empty', () => {
+test('all supported locales have the same nonempty game keys', () => {
   assert.deepEqual(Object.keys(S.STRINGS).sort(), [...LOCALES].sort());
   const keys = Object.keys(S.STRINGS['en-US']).sort();
   for (const l of LOCALES) {
@@ -38,5 +38,8 @@ test('every key the client uses exists', () => {
     for (const m of src.matchAll(/"(sync[A-Z][a-z]+)"/g)) used.add(m[1]);
   }
   assert.ok(used.size > 15);
-  for (const k of used) if (!k.startsWith('starhermit.')) assert.ok(k in S.STRINGS['en-US'], k);
+  for (const locale of LOCALES) {
+    const common = JSON.parse(readFileSync(join(root, 'assets/l10n/common', `${locale}.json`), 'utf8'));
+    for (const key of used) assert.ok(S.STRINGS[locale][key] || common[key], `${locale} ${key}`);
+  }
 });

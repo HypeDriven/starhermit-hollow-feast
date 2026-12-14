@@ -1,0 +1,73 @@
+# viewport 390x844@1
+until 320 =Pass the cloth
+touch =Move left
+until 60 1 / 12
+touch =Pass the cloth
+until 90 =Player 1
+expect 0 / 12
+touch =Move up
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+frames 6
+touch =Move down
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+frames 6
+until 90 =Next player
+expect =Back to solo
+expect 12 / 12
+save cloth-first-turn
+touch =Next player
+until 90 =Player 2
+expect 0 / 12
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+frames 6
+touch =Move down
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+frames 6
+until 90 =Player 2 wins
+expect Player 1
+expect Player 2
+expect Refusals 1
+expect Refusals 0
+save cloth-result
+touch =Back to solo
+until 90 1 / 12
+expect =Pass the cloth

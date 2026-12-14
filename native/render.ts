@@ -19,20 +19,23 @@
 // aspect.
 //
 // Lights take three.js r178 intensities (minor 23+) and the key light's shadow box is fitted
-// to the playfield by hand as game.js did. Gaps from three.js: the slate texture
-// is not downscaled per preset (the walnut grain still is; both take the level's anisotropy); attenuated
+// to the playfield by hand as game.js did. When the level draws shadows the key uses
+// contact-hardening penumbra (minor 58): plates on the cloth stay near `radius` texels,
+// the floating void's shadow softens. File textures fit the device (minor 62,
+// engine.textures.fit); the walnut grain is a canvas already sized to the art budget
+// and held to renderer.capabilities.maxTextureSize. Gaps from three.js: attenuated
 // points are sized by the window's height, so mote sizes are scaled by the
 // playfield's share of it.
 import {
   ACESFilmicToneMapping, AdditiveBlending, AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color,
   DirectionalLight, DoubleSide, Group, HemisphereLight, IcosahedronGeometry, LatheGeometry, Mesh, MeshLambertMaterial,
-  MeshPhysicalMaterial, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Points, PointsMaterial,
+  MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Points, PointsMaterial,
   RepeatWrapping, RoomEnvironment, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, renderer, scene,
   type Side, type Texture,
   type OrthographicCamera,
 } from "starhermit:scene";
 import { OffscreenCanvas } from "starhermit:canvas";
-import type { State } from "./classic.ts";
+import { Progress as P, type State } from "./classic.ts";
 import { MOTE_MAX, type Look } from "./quality.ts";
 
 
@@ -132,6 +135,15 @@ const PLATE_PROFILE = [
 ];
 let plateGeo = new LatheGeometry(PLATE_PROFILE, 48);
 const plates: Mesh[] = [];
+const trailGeo = new BoxGeometry(STEP * 0.83, 0.14, STEP * 0.83);
+const trailMat = new MeshLambertMaterial({ color: 0x175c68, emissive: 0x10414a, emissiveIntensity: 0.55 });
+const dishGeo = new LatheGeometry([
+  new Vector2(0, 0.03), new Vector2(1.02, 0.03), new Vector2(1.5, 0.25),
+  new Vector2(1.64, 0.54), new Vector2(1.49, 0.59), new Vector2(1.34, 0.33),
+  new Vector2(0.84, 0.18), new Vector2(0, 0.18),
+], 24);
+const dishMat = new MeshLambertMaterial({ color: 0x596faa, emissive: 0x1a244f, emissiveIntensity: 0.42 });
+const cellMarkers: Mesh[] = [];
 for (let i = 0; i < 16; i++) {
   const p = new Mesh(plateGeo, plateMat);
   p.position.set(worldX(i % 4), 0, worldZ(Math.floor(i / 4)));
@@ -139,6 +151,12 @@ for (let i = 0; i < 16; i++) {
   p.visible = false;
   detailGroup.add(p);
   plates.push(p);
+  const marker = new Mesh(trailGeo, trailMat);
+  marker.position.copy(p.position);
+  marker.visible = false;
+  marker.receiveShadow = true;
+  scene.add(marker);
+  cellMarkers.push(marker);
 }
 
 const itemGeo = new IcosahedronGeometry(0.95);
@@ -153,6 +171,30 @@ for (let i = 0; i < 12; i++) {
 }
 const itemMat = (i: number): Mat => items[i]!.material as Mat;
 
+// Course numbers: a small tilted label floats over each morsel so the order can be planned.
+function numberTexture(n: number): Texture {
+  const c = new OffscreenCanvas(128, 128);
+  const g = c.getContext("2d");
+  g.fillStyle = "rgba(20,14,10,0.78)";
+  g.beginPath(); g.arc(64, 64, 58, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#ffe9c4";
+  g.font = "bold 78px sans-serif";
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(String(n), 64, 70);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+const labelGeo = new PlaneGeometry(0.9, 0.9);
+const labels: Mesh[] = [];
+for (let i = 0; i < 12; i++) {
+  const l = new Mesh(labelGeo, new MeshBasicMaterial({ map: numberTexture(i + 1), transparent: true, depthWrite: false }));
+  l.rotation.x = -0.95;
+  l.visible = false;
+  scene.add(l);
+  labels.push(l);
+}
+
 let voidSeg = 48;
 const voidMesh = new Mesh(new SphereGeometry(VOID_R, voidSeg, voidSeg), voidMat);
 voidMesh.position.y = VOID_Y;
@@ -163,6 +205,10 @@ scene.add(voidMesh);
 const nextLight = new PointLight(0xff9a4a, 0, 9, 1.6);
 nextLight.visible = false;
 scene.add(nextLight);
+const servingSide = new Mesh(new BoxGeometry(STEP * 0.65, 0.12, 0.24),
+  new MeshLambertMaterial({ color: 0xffc374, emissive: 0xb55b17, emissiveIntensity: 0.65 }));
+servingSide.visible = false;
+scene.add(servingSide);
 
 // ---- textures -------------------------------------------------------------------------------
 function seeded(seed: number): () => number {
@@ -248,8 +294,13 @@ scene.add(motes);
 
 // ---- look -----------------------------------------------------------------------------------
 let look: Look | null = null;
+/** Canvas grain stays at the art budget, and never past the device's texture side (minor 60). */
+function deviceSide(n: number): number {
+  const cap = renderer.capabilities?.maxTextureSize ?? 0;
+  return cap > 0 ? Math.min(n, cap) : n;
+}
 function applyTextures(): void {
-  const n = look ? look.budget.texture : 512;
+  const n = deviceSide(look ? look.budget.texture : 512);
   let wood = woodTex.get(n);
   if (!wood) {
     try { wood = woodTexture(n); woodTex.set(n, wood); } catch (e) { console.warn(`wood: ${String(e)}`); }
@@ -301,8 +352,11 @@ export function applyLook(next: Look): void {
   renderer.shadowMap.enabled = shadows;
   dir.castShadow = shadows;
   // The level's map size (at engine.minor ≥ 23 the engine keeps whatever the game sets); the bias,
-  // normal bias and blur radius stay this game's tuning.
+  // normal bias and blur radius stay this game's tuning. Penumbra (minor 58) is an 8° disc:
+  // tan(8°) × the void's height (~1.6) is a short soft edge, and casters on the cloth stay
+  // at least `radius` texels. The level caps the sample count. Off when the level draws none.
   if (shadows) dir.shadow.mapSize = next.shadows;
+  dir.shadow.penumbra = shadows ? { angle: 8, maxRadius: 2 } : null;
   // The level's AO; full resolution is the engine's "high" (the old Ultra's wider denoise).
   const ao = next.ao, full = !!ao && ao.resolution >= 1;
   renderer.ao = ao && {
@@ -339,19 +393,37 @@ export function applyLook(next: Look): void {
 let state: State | null = null;
 const NEXT_EMISSIVE = 0xff8c3a;
 let nextIndex = -1;
+let nextLarge = false;
 function nextGlow(): number { return look && look.bloom !== null ? 1.35 : 0.85; }
 function highlightNext(): void {
   if (!state) return;
   const s = state;
-  const next = s.cells.filter((c) => !c.kind && c.order != null).length + 1;
+  const next = P.eaten(s) + 1;
   nextIndex = -1;
+  nextLarge = false;
+  servingSide.visible = false;
   for (let i = 0; i < items.length; i++) {
     const isNext = !s.won && i + 1 === next;
-    if (isNext) nextIndex = i;
+    const large = s.largeCourses?.find((course) => course.order === i + 1);
+    if (isNext) {
+      nextIndex = i;
+      nextLarge = !!large;
+      if (large) {
+        const dx = large.dir === "right" ? 1 : large.dir === "left" ? -1 : 0;
+        const dz = large.dir === "down" ? 1 : large.dir === "up" ? -1 : 0;
+        servingSide.position.set(worldX(large.entry % 4) - dx * STEP * 0.43, 0.08,
+          worldZ(Math.floor(large.entry / 4)) - dz * STEP * 0.43);
+        servingSide.rotation.y = dx ? Math.PI / 2 : 0;
+        servingSide.visible = true;
+      }
+    }
     const m = itemMat(i);
     m.emissive.setHex(isNext ? NEXT_EMISSIVE : 0x000000);
     m.emissiveIntensity = isNext ? nextGlow() : 0;
-    items[i]!.scale.setScalar(isNext ? 1.18 : 1);
+    const scale = isNext ? 1.18 : 1;
+    const horizontal = large?.dir === "left" || large?.dir === "right";
+    const stretch = large ? 1 + (s.cells.filter((cell) => cell.order === i + 1).length - 1) * STEP / 1.9 : 1;
+    items[i]!.scale.set(scale * (horizontal ? stretch : 1), scale, scale * (horizontal ? 1 : stretch));
   }
   if (nextIndex >= 0) nextLight.position.set(items[nextIndex]!.position.x, 2.3, items[nextIndex]!.position.z);
   nextLight.visible = nextIndex >= 0 && !!look && look.detailed;
@@ -359,14 +431,34 @@ function highlightNext(): void {
 /** Places the meshes from a rules state: mesh i shows the morsel numbered i+1. Moves are snaps. */
 export function sync(s: State): void {
   state = s;
+  for (const mesh of items) mesh.visible = false;
   for (let j = 0; j < s.cells.length; j++) {
     const cell = s.cells[j]!;
-    if (!cell.order) continue;
+    const dish = cell.kind === "dish";
+    const trail = cell.kind === null && (cell.order !== null || (s.won && !!(s.visited & (1 << j))));
+    const marker = cellMarkers[j]!;
+    marker.visible = dish || trail;
+    marker.geometry = dish ? dishGeo : trailGeo;
+    marker.material = dish ? dishMat : trailMat;
+    marker.castShadow = dish;
+    marker.position.y = dish ? 0 : 0.08;
+    plates[j]!.visible = cell.kind === "item";
+    if (!cell.order || cell.kind !== "item") continue;
     const mesh = items[cell.order - 1]!;
-    mesh.position.x = worldX(j % 4);
-    mesh.position.z = worldZ(Math.floor(j / 4));
-    mesh.visible = !!cell.kind;
-    plates[j]!.visible = true;
+    if (mesh.visible) continue;
+    const large = s.largeCourses?.some((course) => course.order === cell.order);
+    const squares = large ? s.cells.flatMap((part, index) => part.order === cell.order ? [index] : []) : [j];
+    mesh.position.x = squares.reduce((sum, index) => sum + worldX(index % 4), 0) / squares.length;
+    mesh.position.z = squares.reduce((sum, index) => sum + worldZ(Math.floor(index / 4)), 0) / squares.length;
+    if (large) mesh.rotation.set(0, 0, 0);
+    mesh.visible = true;
+  }
+  for (let i = 0; i < 12; i++) {
+    const m = items[i]!, l = labels[i]!;
+    l.visible = m.visible;
+    l.position.set(m.position.x, 2.1, m.position.z + 0.3);
+    // Far rows read smaller in perspective: grow their badges so every number is legible.
+    l.scale.setScalar(1 + 0.55 * (worldZ(3) - m.position.z) / (worldZ(3) - worldZ(0)));
   }
   voidMesh.position.x = worldX(s.voidPos[0]);
   voidMesh.position.z = worldZ(s.voidPos[1]);
@@ -458,6 +550,12 @@ function fitCamera(aspect: number): void {
 }
 
 /** The playfield's window rectangle (window px) in a W × H window. */
+/** The void's centre in frame pixels (for tap-to-move), or null before the first layout. */
+export function voidScreen(): { x: number; y: number } | null {
+  if (!view.W) return null;
+  const v = new Vector3(voidMesh.position.x, voidMesh.position.y, voidMesh.position.z).project(camera);
+  return { x: (v.x + 1) / 2 * view.W, y: (1 - v.y) / 2 * view.H };
+}
 export const view = { x: 0, y: 0, w: 0, h: 0, W: 0, H: 0 };
 export function setRect(x: number, y: number, w: number, h: number, W: number, H: number): void {
   w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
@@ -485,7 +583,7 @@ export function update(dtIn: number, reduced: boolean): void {
   voidMesh.position.y = VOID_Y + (moving ? Math.sin(t * 1.7) * 0.09 : 0);
   if (nextIndex >= 0) {
     const m = items[nextIndex]!;
-    if (moving) m.rotation.y += dt * 0.7;
+    if (moving && !nextLarge) m.rotation.y += dt * 0.7;
     const pulse = moving ? 0.5 + 0.5 * Math.sin(t * 3.1) : 0.5;
     itemMat(nextIndex).emissiveIntensity = nextGlow() * (0.85 + 0.3 * pulse);
     nextLight.intensity = 9 * (0.9 + 0.2 * pulse);

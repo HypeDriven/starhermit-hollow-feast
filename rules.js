@@ -2,81 +2,113 @@
 
 const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+function cellAt([x, y]) {
+  return y * 4 + x;
 }
 
-function initialState(seed, cells, voidPos) {
+function initialState(seed, cells, voidPos, cloth = 0, largeCourses = []) {
   const s = {};
   if (seed !== undefined && seed !== null) s.seed = seed;
   s.cells = (cells || []).slice();
   s.voidPos = (voidPos || [0, 0]).slice();
+  s.visited = s.cells.reduce((mask, cell, index) =>
+    cell.kind === null && cell.order != null ? mask | (1 << index) : mask, 1 << cellAt(s.voidPos));
+  s.cloth = cloth;
+  if (largeCourses.length) s.largeCourses = largeCourses;
   s.score = 0;
   s.invalidActions = 0;
+  s.refusals = { edge: 0, order: 0, trail: 0, dish: 0 };
+  if (largeCourses.length) Object.assign(s.refusals, { largeTrail: 0, largeSide: 0 });
   s.tick = 0;
   s.won = false;
   return s;
 }
 
-function isLegal(state, dir) {
+function destination(state, dir) {
+  if (!Object.prototype.hasOwnProperty.call(DIRS, dir)) return null;
   const [dx, dy] = DIRS[dir];
   const x = state.voidPos[0] + dx;
   const y = state.voidPos[1] + dy;
-  if (x < 0 || x > 3 || y < 0 || y > 3) return false;
-  const cell = state.cells[y * 4 + x];
-  if (!cell.kind) return true;
-  return cell.order === eatenCount(state) + 1;
+  return x < 0 || x > 3 || y < 0 || y > 3 ? null : [x, y];
+}
+
+function refusalKind(state, dir) {
+  const pos = destination(state, dir);
+  if (!pos) return 'edge';
+  const cell = state.cells[cellAt(pos)];
+  if (cell.kind === 'dish') return 'dish';
+  if (cell.kind === 'item') {
+    if (cell.order !== countConsumed(state.cells) + 1) return 'order';
+    const large = state.largeCourses?.find((course) => course.order === cell.order);
+    if (!large) return null;
+    if (coverage(state).visited < large.trail) return 'largeTrail';
+    return cellAt(pos) === large.entry && dir === large.dir ? null : 'largeSide';
+  }
+  return cell.order != null ? 'trail' : null;
+}
+
+function isLegal(state, dir) {
+  return refusalKind(state, dir) === null;
 }
 
 function applyAction(prev, dir) {
-  if (prev.won || !isLegal(prev, dir)) {
-    const s = initialState(null, prev.cells, prev.voidPos);
-    s.score = prev.score;
-    s.invalidActions = prev.invalidActions + 1;
-    s.tick = prev.tick + 1;
-    s.won = prev.won;
-    return s;
+  const refusal = refusalKind(prev, dir);
+  const tick = prev.tick + 1;
+  if (prev.won || refusal) {
+    const refusals = refusal ? { ...prev.refusals, [refusal]: prev.refusals[refusal] + 1 } : prev.refusals;
+    return { ...prev, tick, invalidActions: prev.invalidActions + 1, refusals };
   }
-  const [dx, dy] = DIRS[dir];
-  const x = prev.voidPos[0] + dx;
-  const y = prev.voidPos[1] + dy;
-  const cell = prev.cells[y * 4 + x];
-  let cells;
-  if (cell.kind) {
-    cells = prev.cells.slice();
-    cells[y * 4 + x] = { kind: null, order: cell.order };
-  } else {
-    cells = prev.cells;
+  let voidPos = destination(prev, dir);
+  const index = cellAt(voidPos);
+  const cell = prev.cells[index];
+  let visited = prev.visited | (1 << index);
+  if (cell.kind !== 'item') return { ...prev, voidPos, visited, tick };
+  const cells = prev.cells.map((part, i) => {
+    if (part.kind !== 'item' || part.order !== cell.order) return part;
+    visited |= 1 << i;
+    return { kind: null, order: part.order };
+  });
+  if (prev.largeCourses?.some((course) => course.order === cell.order)) {
+    const [dx, dy] = DIRS[dir];
+    let x = voidPos[0] + dx;
+    let y = voidPos[1] + dy;
+    while (x >= 0 && x < 4 && y >= 0 && y < 4 && prev.cells[cellAt([x, y])].order === cell.order) {
+      voidPos = [x, y];
+      x += dx;
+      y += dy;
+    }
   }
-  const s = initialState(null, cells, [x, y]);
-  if (cell.kind) {
-    // combo: number of items consumed so far (including this one)
-    s.score = prev.score + 10 + (countConsumed(cells) - 1) * 5;
-  } else {
-    s.score = prev.score;
-  }
-  s.invalidActions = prev.invalidActions;
-  s.tick = prev.tick + 1;
-  if (!cells.some((c) => c.kind)) s.won = true;
-  return s;
+  const score = prev.score + 10 + countConsumed(prev.cells) * 5;
+  return { ...prev, cells, voidPos, visited, score, tick, won: !cells.some((c) => c.kind === 'item') };
+}
+
+/** After the feast, the void can cross its trail without changing the recorded win. */
+function explore(state, dir) {
+  const voidPos = destination(state, dir);
+  if (!state.won || !voidPos) return state;
+  const index = cellAt(voidPos);
+  if (state.cells[index].kind !== null) return state;
+  return { ...state, voidPos, visited: state.visited | (1 << index) };
+}
+
+function coverage(state) {
+  let visited = 0;
+  let total = 0;
+  state.cells.forEach((cell, index) => {
+    if (cell.kind === 'dish') return;
+    total++;
+    if (state.visited & (1 << index)) visited++;
+  });
+  return { visited, total };
 }
 
 // Total items consumed so far: cells that held an item (order != null)
 // whose kind has been cleared.
 function countConsumed(cells) {
-  return cells.filter((c) => !c.kind && c.order != null).length;
+  return new Set(cells.filter((c) => !c.kind && c.order != null).map((c) => c.order)).size;
 }
 
-function eatenCount(state) { return countConsumed(state.cells); }
-
-const api = { initialState, isLegal, applyAction };
+const api = { initialState, isLegal, applyAction, refusalKind, explore, coverage };
 // CommonJS for the node tests; a global for the engine client (loadClassic).
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else globalThis.HFRules = api;

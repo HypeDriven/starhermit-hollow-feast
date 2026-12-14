@@ -12,12 +12,17 @@ cover=cover.jpg
 launch=index.html
 engine.api=1
 engine.entry=native/main.ts
-engine.version=1.55.0
-engine.minor=55
+engine.version=1.62.0
+engine.minor=62
 engine.pipelines=async
 engine.capabilities=platform,storage,clipboard
 engine.ray_tracing=auto
 engine.textures.compress=bc
+# File images (the slate) drop top mips to the device's graphics level.
+# The walnut grain is a canvas already drawn at the art budget. Memory
+# limits stay unset so budgets follow the device. The scene stays under
+# the standing instance cap, so engine.limits.instances is not raised.
+engine.textures.fit=true
 
 # Keyboard controls (players rebind keys and pads in the runtime's Options).
 # The control bar under the board has the same moves and Restart as buttons

@@ -1,0 +1,71 @@
+# viewport 390x844@1
+until 350 =Clean feasts
+touch =Clean feasts
+until 120 No finished feasts yet
+until 180 Public rankings unavailable
+touch =Close
+until 90 =Move up
+touch =Move up
+until 45 Off the cloth
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+frames 6
+touch =Move down
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+frames 6
+until 90 =Feast complete!
+touch =Clean feasts
+until 60 Refusals 1 · Score 450
+touch =Close
+touch =Restart round
+until 60 0 / 12
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+frames 6
+touch =Move down
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+frames 6
+until 90 =Feast complete!
+touch =Clean feasts
+until 120 Refusals 0 · Score 450
+expect Refusals 1 · Score 450
+save ranked-local-feasts
+touch =Close
+until 90 =Feast complete!

@@ -1,0 +1,66 @@
+# First-time phone player. The food is right there, so the first tries are a
+# tap on the table and the up button. The control bar then follows the glow,
+# including one step back onto the trail, through the feast and Settings.
+# viewport 390x844@3
+until 300 Hollow Feast
+frames 30
+save 01-arrival
+touch 50% 42%
+frames 10
+expect 0 / 12
+save 02-tapped-the-food
+touch =Move up
+frames 10
+expect 0 / 12
+save 03-up-refused
+touch =Move left
+frames 12
+expect 1 / 12
+save 04-first-bite
+touch =Move up
+frames 8
+expect 1 / 12
+save 05-second-refusal
+touch =Move left
+frames 8
+touch =Move left
+frames 8
+touch =Move left
+frames 8
+expect 3 / 12
+save 06-three-courses
+touch =Move down
+frames 8
+touch =Move right
+frames 8
+touch =Move right
+frames 8
+touch =Move down
+frames 8
+touch =Move left
+frames 8
+touch =Move left
+frames 8
+touch =Move down
+frames 8
+touch =Move right
+frames 8
+touch =Move right
+frames 8
+until 80 Feast complete!
+expect 12 / 12
+frames 24
+save 07-feast
+touch =Explore cloth
+frames 16
+save 08-explore
+touch =Finish exploring
+frames 12
+save 09-back
+touch =Settings
+until 60 More options
+frames 16
+save 10-settings
+touch =Close settings
+frames 12
+save 11-closed

@@ -12,6 +12,14 @@ const require = createRequire(import.meta.url);
 const R = require('../rules.js');
 const P = require('../js/progress.js');
 const SOLUTION = ['left', 'left', 'left', 'down', 'right', 'right', 'down', 'left', 'left', 'down', 'right', 'right'];
+
+test('coverage survives a save, and older saves recover the visible trail and starting cell', () => {
+  const before = ['down', 'up', 'left'].reduce(R.applyAction, P.freshState(R));
+  const summary = plain(P.progressSummary(before));
+  assert.equal(R.coverage(P.reviveState(R, summary)).visited, 3);
+  delete summary.visited;
+  assert.equal(R.coverage(P.reviveState(R, summary)).visited, 2);
+});
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
 test('the browser build\'s cloud save text reads as the save document', () => {
@@ -69,9 +77,45 @@ test('the unfinished board survives the save round trip', () => {
   assert.equal(P.reviveState(R, { cells: [] }), null);
 });
 
-test('refusal kinds: off the board vs. the wrong morsel', () => {
-  const s = P.freshState(R);
-  assert.equal(P.refusalKind(s, 'up'), 'invalid');
-  const d = R.applyAction(s, 'down');
-  assert.equal(P.refusalKind(d, 'left'), 'wrong-order');
+test('the two authored cloths preserve fixed dishes, distinct solves and separate best lines', () => {
+  const paths = [
+    ['right', 'right', 'right', 'down', 'left', 'down', 'right', 'down', 'left', 'left', 'left', 'up', 'right'],
+    ['left', 'up', 'left', 'down', 'left', 'up', 'up', 'right', 'right', 'up', 'left', 'left'],
+  ];
+  const records = P.emptyRecords();
+  for (const [i, path] of paths.entries()) {
+    const cloth = i + 1;
+    let s = P.freshState(R, cloth);
+    assert.equal(s.cells.filter((c) => c.kind === 'dish').length, cloth + 1);
+    const direction = cloth === 1 ? 'down' : 'up';
+    assert.equal(R.refusalKind(s, direction), 'dish');
+    s = R.applyAction(s, direction);
+    assert.equal(s.refusals.dish, 1);
+    assert.deepEqual(P.reviveState(R, plain(P.progressSummary(s))), s);
+    for (const dir of path) {
+      assert.ok(R.isLegal(s, dir), `cloth ${cloth} at ${s.voidPos} toward ${dir}`);
+      s = R.applyAction(s, dir);
+    }
+    assert.equal(s.won, true);
+    assert.equal(s.score, 450);
+    P.recordWin(records, s, 5);
+  }
+  const merged = P.mergeDocs({ v: 1, records }, { v: 1, records: P.emptyRecords() });
+  assert.equal(merged.records.best, null);
+  assert.equal(P.bestFor(merged.records, 1).ticks, 14);
+  assert.equal(P.bestFor(merged.records, 2).ticks, 13);
+});
+
+test('a legacy save restores its eaten trail and keeps old refusal totals unclassified', () => {
+  let s = P.freshState(R);
+  for (const dir of ['up', 'down', 'left', 'up', 'left', 'left']) s = R.applyAction(s, dir);
+  const before = plain(P.progressSummary(s));
+  delete before.refusals;
+  delete before.cloth;
+  const restored = P.reviveState(R, before);
+  assert.equal(restored.invalidActions, 2);
+  assert.equal(restored.cloth, 0);
+  assert.equal(P.eaten(restored), 2);
+  assert.equal(R.refusalKind(restored, 'right'), 'trail');
+  assert.deepEqual(Object.values(restored.refusals), [0, 0, 0, 0]);
 });

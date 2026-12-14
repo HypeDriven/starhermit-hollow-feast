@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const rules = createRequire(import.meta.url)('../rules.js');
+const progress = createRequire(import.meta.url)('../js/progress.js');
 
 // Shipped layout: void starts at (3,0); column x=3 is empty.
 //   y=0:  3  2  1  .
@@ -77,13 +78,39 @@ test('scoring is 10 for the first morsel and +5 per morsel thereafter', () => {
   assert.equal(s.score, 450);
 });
 
-test('moving onto an already-eaten cell is legal and scores nothing', () => {
-  let s = rules.applyAction(fresh(), 'left'); // eats morsel 1 at (2,0)
-  const score = s.score;
-  s = rules.applyAction(s, 'right'); // back onto the now-empty (3,0)
-  assert.equal(s.score, score);
-  assert.equal(s.invalidActions, 0);
-  assert.deepEqual(s.voidPos, [3, 0]);
+test('optional exploration crosses the trail and counts only new squares without changing the win', () => {
+  const start = fresh();
+  assert.equal(rules.explore(start, 'left'), start);
+  const win = SOLUTION.reduce(rules.applyAction, start);
+  assert.deepEqual(rules.coverage(win), { visited: 13, total: 16 });
+  const first = rules.explore(win, 'right');
+  assert.deepEqual(rules.coverage(first), { visited: 14, total: 16 });
+  const revisit = rules.explore(first, 'left');
+  assert.deepEqual(revisit.voidPos, win.voidPos);
+  assert.deepEqual(rules.coverage(revisit), { visited: 14, total: 16 });
+  assert.equal(rules.explore(first, 'right'), first);
+
+  const complete = ['up', 'up'].reduce(rules.explore, first);
+  assert.deepEqual(rules.coverage(complete), { visited: 16, total: 16 });
+  assert.equal(complete.score, win.score);
+  assert.equal(complete.tick, win.tick);
+  assert.equal(complete.invalidActions, win.invalidActions);
+  assert.equal(complete.won, true);
+});
+
+test('the eaten trail blocks re-entry while normal empty cloth stays open', () => {
+  const first = rules.applyAction(fresh(), 'left');
+  const blank = rules.applyAction(first, 'right');
+  assert.equal(blank.score, 10);
+  assert.deepEqual(blank.voidPos, [3, 0]);
+  assert.equal(rules.isLegal(blank, 'left'), false);
+  const blocked = rules.applyAction(blank, 'left');
+  assert.equal(blocked.score, 10);
+  assert.equal(blocked.invalidActions, 1);
+  assert.equal(blocked.refusals.trail, 1);
+  assert.equal(blank.invalidActions, 0);
+  assert.deepEqual(blocked.voidPos, [3, 0]);
+  assert.equal(blocked.cells[2].order, 1);
 });
 
 test('clearing every morsel is terminal and stays terminal', () => {
@@ -97,4 +124,37 @@ test('clearing every morsel is terminal and stays terminal', () => {
   assert.deepEqual(after.voidPos, pos);
   assert.equal(after.score, s.score);
   assert.equal(after.invalidActions, s.invalidActions + 2);
+});
+
+test('large courses require a longer trail and consume both tiles once', () => {
+  const walk = (s, ...moves) => moves.reduce(rules.applyAction, s);
+  const late = progress.freshState(rules, 3);
+  assert.equal(progress.courseCount(late), 10);
+  const entrance = walk(late, 'right', 'right', 'right', 'down', 'left', 'left', 'left', 'down', 'right');
+  assert.equal(rules.coverage(entrance).visited, 10);
+  assert.equal(rules.refusalKind(entrance, 'right'), 'largeTrail');
+  const refused = rules.applyAction(entrance, 'right');
+  assert.equal(progress.eaten(refused), 7);
+  assert.deepEqual(refused.voidPos, entrance.voidPos);
+  const ready = walk(refused, 'left', 'down', 'up', 'right');
+  const resumed = progress.reviveState(rules, progress.progressSummary(ready));
+  assert.equal(rules.coverage(resumed).visited, 11);
+  const swallowed = rules.applyAction(resumed, 'right');
+  assert.equal(progress.eaten(swallowed), 8);
+  assert.deepEqual(swallowed.voidPos, [3, 2]);
+  assert.ok(swallowed.cells.slice(10, 12).every((part) => part.kind === null && part.order === 8));
+  const win = walk(swallowed, 'down', 'left');
+  assert.equal(win.won, true);
+  assert.equal(win.score, 325);
+  assert.equal(win.invalidActions, 1);
+});
+
+test('an otherwise edible multi-square course blocks an unmarked side', () => {
+  const cells = Array.from({ length: 16 }, () => ({ kind: null, order: null }));
+  cells[5] = cells[6] = { kind: 'item', order: 1 };
+  const courses = [{ order: 1, entry: 5, dir: 'right', trail: 1 }];
+  const wrongSide = rules.initialState(null, cells, [1, 0], 0, courses);
+  assert.equal(rules.refusalKind(wrongSide, 'down'), 'largeSide');
+  const correctSide = rules.initialState(null, cells, [0, 1], 0, courses);
+  assert.equal(rules.refusalKind(correctSide, 'right'), null);
 });

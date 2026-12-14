@@ -16,7 +16,7 @@ import {
   avatar as fetchAvatar, inviteLink as fetchInviteLink, leaderboards, onPlayerChange, player,
 } from "starhermit:platform";
 import { saves, settings as store } from "starhermit:storage";
-import { Progress as P, type Doc, type Records } from "./classic.ts";
+import { Progress as P, type Doc, type FeastRank, type Records, type State } from "./classic.ts";
 
 // --- the save ------------------------------------------------------------------------------
 let doc: Doc = { v: 1, records: P.emptyRecords() };
@@ -141,4 +141,26 @@ const SCORE_KEY = "fastest-clear";
 export async function postSolveTime(ms: number): Promise<{ posted: boolean; rank: number | null }> {
   const r = await leaderboards.submitScore(SCORE_KEY, Math.max(1, Math.round(ms)));
   return { posted: r.accepted, rank: r.rank };
+}
+
+const FEAST_BOARD = "clean-feasts";
+
+export async function postCleanFeast(state: State, route: string): Promise<void> {
+  if (!player()) return;
+  const score = P.cleanFeastRank(state.invalidActions, state.score);
+  if (score === null) return;
+  await leaderboards.submitScore(FEAST_BOARD, { score, evidence: { cloth: state.cloth, route } }, { rank: false });
+}
+
+export interface PublicFeast extends FeastRank { id: string; rank: number; name: string }
+export async function listCleanFeasts(): Promise<PublicFeast[] | null> {
+  try {
+    const board = (await leaderboards.list()).find((item) => item.key === FEAST_BOARD);
+    if (!board) return null;
+    const { items } = await leaderboards.entries(board.id, { pageSize: 20 });
+    return items.flatMap((item) => {
+      const result = P.decodeFeastRank(item.score);
+      return result ? [{ ...result, id: item.userId, rank: item.rank, name: item.displayName }] : [];
+    });
+  } catch { return null; }
 }

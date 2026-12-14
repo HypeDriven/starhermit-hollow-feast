@@ -1,0 +1,51 @@
+# viewport 390x844@3
+until 300 Hollow Feast
+frames 20
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+frames 6
+touch =Move down
+frames 6
+touch =Move left
+frames 6
+touch =Move left
+frames 6
+touch =Move down
+frames 6
+touch =Move right
+frames 6
+touch =Move right
+until 90 Feast complete!
+expect Cloth crossed 13/16
+expect 450 · 0R · 12T
+frames 10
+touch =Explore cloth
+frames 10
+touch =Move right
+until 90 Cloth crossed 14/16
+frames 10
+touch =Finish exploring
+until 90 Feast complete!
+expect Cloth crossed 14/16
+expect 450 · 0R · 12T
+save stopped-after-feast
+frames 10
+touch =Explore cloth
+frames 10
+touch =Move up
+until 90 Cloth crossed 15/16
+frames 10
+touch =Move up
+until 90 Feast complete!
+expect Cloth crossed 16/16
+expect 450 · 0R · 12T
+save full-cloth

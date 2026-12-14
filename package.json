@@ -5,10 +5,10 @@
   "description": "Hollow Feast - ordered-collection puzzle on the StarHermit engine (index 56)",
   "scripts": {
     "test": "npm run test:unit && npm run test:native",
-    "test:unit": "node --test tests/*.test.mjs",
+    "test:unit": "node tools/bundle-score.mjs --check && node --test tests/*.test.mjs",
     "test:native": "node tests/native.mjs",
     "test:browser": "node tools/browser-play.mjs .",
-    "package": "node tools/package-web.mjs",
+    "package": "node tools/bundle-score.mjs && node tools/package-web.mjs",
     "css": "node tools/css.mjs",
     "start": "node server.js"
   },
