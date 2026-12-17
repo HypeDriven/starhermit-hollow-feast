@@ -2,7 +2,7 @@
 
 A hungry pale void hovers over a slate banquet table and must swallow twelve glowing morsels
 **in numbered order**. This document describes the game as it ships today: a StarHermit engine script
-game (engine 1.62.0, host API 1.62), played natively by the StarHermit client and in browsers by the
+game (engine 1.71.0, host API 1.70), played natively by the StarHermit client and in browsers by the
 engine's web runtime.
 
 ---
@@ -23,7 +23,7 @@ engine's web runtime.
 
 | Path | Responsibility |
 |---|---|
-| `starhermit.txt` | Manifest: name, owner, `server=score-script.js`, cover, `launch=index.html`, `engine.api=1`, `engine.entry=native/main.ts`, `engine.version=1.62.0`, `engine.minor=62`, `engine.textures.fit=true`, capabilities `platform,storage,clipboard`, the five actions with keys and pad defaults. Memory limits are unset. |
+| `starhermit.txt` | Manifest: name, owner, `server=score-script.js`, cover, `launch=index.html`, `engine.api=1`, `engine.entry=native/main.ts`, `engine.version=1.71.0`, `engine.minor=70`, `engine.textures.fit=true`, capabilities `platform,storage,clipboard`, the five actions with keys and pad defaults. Memory limits are unset. |
 | `native/main.ts` | Entry module: board state, moves and restarts (keys, pads, buttons), sounds per outcome, records, the solve timer and leaderboard posting, and the page as `starhermit:ui` (header, playfield rectangle, HUD, control bar, win banner, Settings dialog, toast). |
 | `native/render.ts` | The table on `starhermit:scene`: meshes, lights, materials per budget, textures, motes, the post effects, the camera fit and view offset into the playfield, ambient motion. |
 | `native/quality.ts` | The browser build's four presets and budgets keyed by the runtime's quality tier and level. |
@@ -420,9 +420,9 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 <!-- regional-localization:end -->
 
-## Engine 1.62.0
+## Engine 1.71.0
 
-Browser play uses the StarHermit 1.62.0 web runtime with WebGPU and WebGL 2 fallback. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the StarHermit 1.71.0 web runtime with WebGPU and WebGL 2 fallback. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 Browser rendering uses the engine's asynchronous pipeline creation so newly encountered materials do not stall the page. Native play retains the engine's synchronous pipeline behavior.
 
@@ -432,4 +432,6 @@ On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shad
 
 Host API minor 56 enables Auto and Custom Graphics. Hollow Feast takes its effect and art budgets from the engine's levels and uses the runtime's updated resolution and frame pacing. The level and those budgets are settled before the module runs.
 
-Host API minor 62 leaves memory limits unset, so gpu, mesh, image, heap and instance budgets follow the device and stay at the level detection recommends when the player picks a higher graphics level. `engine.textures.fit` holds file images (the slate) to that level's upload cap. The walnut grain and the mote sprite are canvases, so fitting does not touch them; the grain is drawn at the art budget and held to `renderer.capabilities.maxTextureSize`. The scene does not raise `engine.limits.instances`. There is no rain, sky, run mesh, room grid, search list or device-orientation control. The key light's contact-hardening penumbra is the shadow change from 1.58.
+Host API minor 62 (kept on 1.71.0 / minor 70) leaves memory limits unset, so gpu, mesh, image, heap and instance budgets follow the device and stay at the level detection recommends when the player picks a higher graphics level. `engine.textures.fit` holds file images (the slate) to that level's upload cap. The walnut grain and the mote sprite are canvases, so fitting does not touch them; the grain is drawn at the art budget and held to `renderer.capabilities.maxTextureSize`. The scene does not raise `engine.limits.instances`. There is no rain, sky, run mesh, room grid, search list or device-orientation control. The key light's contact-hardening penumbra is the shadow change from 1.58.
+
+On engine 1.71.0 (host API minor 70) Auto remembers the level it settled on for the game, GPU and window size and restores it before the first frame, so a returning player starts at that level. The game draws no instanced meshes, so nothing else from 1.63.0–1.71.0 changes it.
