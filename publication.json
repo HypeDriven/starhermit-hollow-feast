@@ -12,7 +12,7 @@
     "metadataSource": "starhermit.txt",
     "createdAt": "2026-09-01T07:01:02.233765+00:00",
     "coverArtSource": "manifest",
-    "coverArtUpdatedAt": "2026-12-17T14:46:42.897127+00:00",
+    "coverArtUpdatedAt": "2026-12-18T17:00:24.38769+00:00",
     "submittedByUserId": "2712e04e-461b-4d23-81ae-e40b429128a8",
     "submittedByUsername": "starhermit",
     "hosting": {
@@ -22,9 +22,9 @@
       "pinnedCommitSha": null,
       "deployedCommitSha": null,
       "deployError": null,
-      "deployedAt": "2026-12-17T14:46:42.879598+00:00",
+      "deployedAt": "2026-12-18T17:00:24.370833+00:00",
       "externalLaunchUrl": null,
-      "engineVersion": "1.71.0",
+      "engineVersion": "1.72.0",
       "deployWarning": null
     },
     "description": "Guide a hungry void across a banquet table and swallow glowing morsels in the correct numbered order.",
@@ -36,10 +36,10 @@
     "links": [],
     "isDisabled": false
   },
-  "publishedAt": "2026-12-17T14:46:43.013Z",
-  "sourceCommit": "4bac6631189608d21ae825ee1e417a5722783b07",
-  "bytesReceived": 1445183,
-  "archiveSha256": "f69aff7bf03d07c0c65f053866721181c767307615f8f68a87c8b30d657a79e6",
+  "publishedAt": "2026-12-18T17:00:24.501Z",
+  "sourceCommit": "6de4d8d0e879ae9aa740d40b987b18712b66cea1",
+  "bytesReceived": 1445178,
+  "archiveSha256": "efc1d8536e7ac9d7b5783a16a2dd03c1e90662b8eff577af27d6b7d5b7e00a22",
   "indexSha256": "460987c4a04949be9bcee3c756c2d49a987ad6d3c07c9b1d9a4f141c78c75f47",
   "result": {
     "staged": false,
@@ -48,10 +48,10 @@
     "clientPublished": true,
     "serverImageLoaded": false,
     "imageDigest": null,
-    "bytesReceived": 1445183,
+    "bytesReceived": 1445178,
     "mode": "replace",
     "filesRemoved": 0,
-    "engineVersion": "1.71.0",
+    "engineVersion": "1.72.0",
     "deployWarning": null
   },
   "liveVerification": {
